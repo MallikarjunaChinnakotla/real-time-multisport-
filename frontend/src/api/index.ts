@@ -5,6 +5,26 @@ const api = axios.create({
     baseURL: "http://localhost:8000/api",
 });
 
+// Organiser PIN: only needed when the backend has ORGANISER_PIN set in backend/.env.
+// Sent with every request; if a change is refused (401), ask once, remember it, and retry.
+api.interceptors.request.use((config) => {
+    const pin = localStorage.getItem("organiserPin");
+    if (pin) config.headers.set("X-Organiser-Pin", pin);
+    return config;
+});
+api.interceptors.response.use(undefined, async (error) => {
+    const cfg: any = error.config;
+    if (error.response?.status === 401 && cfg && !cfg._pinRetried) {
+        const pin = window.prompt("Organiser PIN needed to make changes:");
+        if (pin) {
+            localStorage.setItem("organiserPin", pin.trim());
+            cfg._pinRetried = true;
+            return api(cfg);
+        }
+    }
+    return Promise.reject(error);
+});
+
 export const getTournaments = (sport: string) => api.get(`/${sport}/tournaments`);
 export const addTournament = (sport: string, data: any) => api.post(`/${sport}/tournaments`, data);
 export const deleteTournament = (sport: string, id: number) => api.delete(`/${sport}/tournaments/${id}`);

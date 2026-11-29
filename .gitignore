@@ -3,3 +3,9 @@
 .streamlit/secrets.toml
 /fr
 /.venv
+# SportsHub backend database (data lives here now; the CSVs are the old copy)
+backend/sportshub.db*
+
+# Python bytecode caches (rebuilt automatically)
+__pycache__/
+*.pyc

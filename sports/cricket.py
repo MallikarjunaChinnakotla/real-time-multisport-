@@ -1,13 +1,15 @@
 import os
-import joblib
 import pandas as pd
 import streamlit as st
 import matplotlib.pyplot as plt
-from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import r2_score, accuracy_score
 import numpy as np
 import datetime
+
+from sports.cricket_prediction import (
+    project_score,
+    win_probability_chase,
+    win_probability_first_innings,
+)
 
 DATA_PATH = "sports_dashboard/data"
 TOURNAMENTS_CSV = os.path.join(DATA_PATH, "cricket_tournaments.csv")
@@ -494,48 +496,34 @@ def update_score():
             f"(Target {runs_1 + 1})"
         )
 
-    # ML Prediction Integration
+    # Projected score & win probability (rule-based model in sports/cricket_prediction.py)
     if current_innings is not None:
-        fun()
-        balls_left = total_balls - current_balls
-        wickets_left = 10 - current_wickets
-        run_rate = current_runs / (current_balls / 6) if current_balls > 0 else 0
+        total_overs = total_balls / 6
+        runs_now, wkts_now, balls_now = float(current_runs), int(current_wickets), int(current_balls)
+        balls_left = total_balls - balls_now
+        crr = runs_now / balls_now * 6 if balls_now else 0.0
 
-        features = [current_runs, current_wickets, balls_left, wickets_left, run_rate]
-        regressor = joblib.load("score_predictor.pkl")
-        classifier = joblib.load("win_predictor.pkl")
-
-        try:
+        if current_innings == 1:
+            proj = project_score(runs_now, wkts_now, balls_now, total_overs)
             st.info(
-                f"🤖 current run rate: "
-                f"{((current_runs / (total_balls - balls_left)) * 6):.2f}"
+                f"📈 CRR {crr:.2f} · Projected score {proj['projected']} "
+                f"(likely {proj['low']}–{proj['high']})"
             )
-            if current_innings == 1:
-                st.info(
-                    f"🤖 Predicted Final Score: "
-                    f"{((current_runs / current_balls) * balls_left):.2f}"
-                )
-            else:
-                st.info(
-                    f"🤖 required run rate: "
-                    f"{((((runs_1 + 1) - current_runs) / balls_left) * 6):.2f}"
-                )
-        except Exception as e:
-            st.error(f"Prediction error: {e}")
+            batting_win = win_probability_first_innings(runs_now, wkts_now, balls_now, total_overs)
+        else:
+            target = float(runs_1) + 1
+            need = target - runs_now
+            rrr = need / balls_left * 6 if balls_left else 0.0
+            st.info(f"🎯 Need {need:.0f} off {balls_left} balls · CRR {crr:.2f} · RRR {rrr:.2f}")
+            batting_win = win_probability_chase(runs_now, wkts_now, balls_now, total_overs, target, float(runs_1))
 
-        try:
-            _ = classifier.predict_proba([features])[0]
-            crr = ((current_runs / (total_balls - balls_left)) * 6)
-            rrr = ((((runs_1 + 1) - current_runs) / balls_left) * 6)
-
-            win_prob = 50 + (crr - rrr) * 10 - (wickets_2 * 2)
-            win_prob = max(0, min(100, win_prob))
-
-            col1, col2 = st.columns(2)
-            col1.success(f"{batting_team}: {win_prob:.2f}%")
-            col2.error(f"{bowling_team}: {100 - win_prob:.2f}%")
-        except Exception as e:
-            st.error(f"Win probability error: {e}")
+        # While the match is live, never show a flat 0% or 100%.
+        win_pct = min(99, max(1, round(batting_win * 100)))
+        st.markdown("**Win probability**")
+        st.progress(win_pct / 100)
+        col1, col2 = st.columns(2)
+        col1.success(f"{batting_team}: {win_pct}%")
+        col2.error(f"{bowling_team}: {100 - win_pct}%")
 
     if current_innings is None:
         return
@@ -970,61 +958,6 @@ def update_score():
              safe_rerun()
         
         return # Stop execution until resolved
-
-def fun():
-    # uses your absolute path – keep as is if your data is here
-    # uses your absolute path – keep as is if your data is here
-    # df = pd.read_csv("/home/apiiit123/projects/major_project_2/sports_dashboard/data/cricket_scores.csv")
-    df = pd.read_csv(SCORES_CSV)
-    OVERS = 20
-    TOTAL_BALLS = OVERS * 6
-
-    df['balls_bowled'] = df['over'] * 6 + df['ball']
-    df['runs'] = pd.to_numeric(df['runs'], errors='coerce')
-    df['current_runs'] = df.groupby(['match_id', 'innings'])['runs'].cumsum()
-    df['current_wickets'] = df.groupby(['match_id', 'innings'])['wicket'].transform(
-        lambda x: x.eq('Yes').cumsum()
-    )
-    df['balls_left'] = TOTAL_BALLS - df['balls_bowled']
-    df['wickets_left'] = 10 - df['current_wickets']
-    df['run_rate'] = df['current_runs'] / (df['balls_bowled'] / 6)
-    df.loc[df['balls_bowled'] == 0, 'run_rate'] = 0
-    df['final_score'] = df.groupby(['match_id', 'innings'])['current_runs'].transform('max')
-    df['target'] = df.apply(
-        lambda row: 0 if row['innings'] == 1 else
-        df[(df['match_id'] == row['match_id']) & (df['innings'] == 1)]['final_score'].max() + 1,
-        axis=1
-    )
-    df['win'] = 0
-    for match in df['match_id'].unique():
-        final_score_1 = df[(df['match_id'] == match) & (df['innings'] == 1)]['final_score'].max()
-        final_score_2 = df[(df['match_id'] == match) & (df['innings'] == 2)]['final_score'].max()
-        if final_score_2 > final_score_1:
-            df.loc[(df['match_id'] == match) & (df['innings'] == 2), 'win'] = 1
-
-    features = ['current_runs', 'current_wickets', 'balls_left', 'wickets_left', 'run_rate']
-    X_score = df[features]
-    y_score = df['final_score']
-
-    X_train_score, X_test_score, y_train_score, y_test_score = train_test_split(
-        X_score, y_score, test_size=0.2, random_state=42
-    )
-    regressor = RandomForestRegressor(n_estimators=100, random_state=42)
-    regressor.fit(X_train_score, y_train_score)
-    _ = regressor.predict(X_test_score)
-
-    df_inn2 = df[df['innings'] == 2].copy()
-    X_win = df_inn2[features]
-    y_win = df_inn2['win']
-    X_train_win, X_test_win, y_train_win, y_test_win = train_test_split(
-        X_win, y_win, test_size=0.2, random_state=42
-    )
-    classifier = RandomForestClassifier(n_estimators=100, random_state=42)
-    classifier.fit(X_train_win, y_train_win)
-    _ = classifier.predict(X_test_win)
-
-    joblib.dump(regressor, "score_predictor.pkl")
-    joblib.dump(classifier, "win_predictor.pkl")
 
 def match_summary():
     st.header("📊 Match Summary")

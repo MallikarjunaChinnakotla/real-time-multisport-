@@ -51,8 +51,6 @@ pro/
 │   └── ... (9 sports total)
 │
 ├── sports_dashboard/data/     # CSV files (auto-created on first run)
-├── score_predictor.pkl        # ML model: score prediction
-├── win_predictor.pkl          # ML model: win prediction
 ├── app.py                     # Streamlit entry point (legacy)
 ├── requirements.txt           # Python dependencies
 └── start.bat                  # One-click launcher
@@ -96,7 +94,6 @@ pro/
 | FastAPI | 0.115 | REST API framework |
 | Uvicorn | 0.30 | ASGI server |
 | Pandas | 2.2 | CSV data management |
-| scikit-learn | 1.6 | ML predictions |
 | NumPy | 2.0 | Numerical ops |
 
 ### Data Storage
@@ -118,7 +115,7 @@ pro/
 
 ### 1. Install Python Dependencies
 ```bash
-pip install fastapi uvicorn pandas numpy scikit-learn joblib python-dotenv streamlit
+pip install -r requirements.txt
 ```
 
 ### 2. Install Frontend Dependencies
@@ -148,7 +145,35 @@ cd frontend
 npm run dev
 ```
 
-### Option C: Streamlit (Legacy UI)
+### Option C: Mobile app (React Native / Expo Go)
+
+The `mobile/` folder is an Expo app that talks to the same FastAPI backend, so data is shared with the web app.
+
+1. Install **Expo Go** on your phone (Play Store / App Store) and connect the phone to the **same Wi-Fi** as your PC.
+2. Double-click `start_mobile.bat` (or run the backend as in Option B, then `cd mobile && npm install && npx expo start`).
+3. Scan the QR code: Android → inside Expo Go; iPhone → with the Camera app.
+
+The app finds the backend automatically using your PC's IP. If the home screen says "Backend not reachable", allow Python through Windows Firewall on **Private** networks, or set the address yourself in `mobile/.env`:
+
+```
+EXPO_PUBLIC_API_URL=http://192.168.x.x:8000/api
+```
+
+#### Data storage and organiser PIN
+
+- The backend now stores everything in **SQLite** (`backend/sportshub.db`). On first start it imports the old CSV files automatically, and the CSVs are left untouched as a backup. Writes are transactional, so several phones can score at once without losing balls.
+- **Accounts and roles.** Changes need an account (mobile number + personal PIN): **Cricket → Profile → Account**. Without one you're a spectator and can only view. The first account on a server becomes the **platform admin**. Roles come from the data:
+  - **Organiser:** whoever creates a tournament. Manages it, its teams, fixtures and matches.
+  - **Team manager:** whoever creates a team. **Captain:** the team's captain (squad and Playing XI only).
+  - **Scorer** and **umpires:** assigned to a match by mobile number. Scorers record and correct the score. Umpires approve the result, which locks it.
+  - **Player:** can edit their own profile.
+  - **Platform admin:** handles disputes and can block accounts. Add more admins with `ADMIN_PHONES=9876543210,…` in `backend/.env`.
+  - Records created before accounts existed have no owner, so any signed-in user can edit them.
+- To switch the role checks off (the old behaviour where everyone can edit), put `AUTH_MODE=open` in `backend/.env`. In that mode `ORGANISER_PIN=1234` still works as before: enter it under **Cricket → Profile → Organiser PIN**. The web app (`frontend/`) has no sign-in yet, so it needs `AUTH_MODE=open` to make changes.
+- If Wi-Fi drops while scoring, balls are saved on the phone and sent automatically when the connection returns.
+
+### Option D: Streamlit (Legacy UI)
+> The Streamlit app still reads the CSV files directly, so it won't see data added through the mobile or web app after the switch to SQLite.
 ```bash
 streamlit run app.py
 ```
@@ -191,7 +216,7 @@ All endpoints follow the pattern: `/api/{sport}/{resource}`
 - **Live Scoring** — Real-time, sport-specific scoring panels (balls, overs, points, raids, etc.)
 - **Statistics Dashboard** — Visual charts (bar, pie, line) powered by Recharts
 - **Awards & Match Summary** — Auto-generated MVP, best bowler, top scorer, and more
-- **ML Predictions** — Score and win predictions using pre-trained scikit-learn models
+- **Cricket predictions** — Projected score and live win probability from a Duckworth–Lewis-style resource model (overs left + wickets in hand); no ML model or training data needed. See `mobile/src/prediction.ts` and `sports/cricket_prediction.py`.
 
 ---
 
@@ -220,3 +245,8 @@ del sports_dashboard\data\cricket_*.csv
 ## 📄 License
 
 This project is for educational/personal use.
+
+## Mobile verification and push notifications
+
+- **SMS codes**: set `SMS_WEBHOOK_URL` in `backend/.env` to a gateway that accepts `POST {"phone": "...", "message": "..."}` (MSG91, Twilio or your own relay). Without it, codes are printed in the backend window. `OTP_DEV_ECHO=1` also returns the code to the app (testing only, never in production). The server, not the app, marks a player's number as verified.
+- **Push when the app is closed**: needs an installed build (EAS development or store build) with `extra.eas.projectId` in `mobile/app.json`. Players turn it on under Profile → Live alerts. In Expo Go only in-app alerts work. The scorer's phone sends highlights (match start, half starts, super raids, super tackles, all outs, full time) through `POST /api/{sport}/push`, and the server forwards them to the Expo push service.
