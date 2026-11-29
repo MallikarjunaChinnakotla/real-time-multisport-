@@ -4,6 +4,6 @@ mysql-connector-python
 pandas
 numpy
 matplotlib
-scikit-learn
-joblib
 python-dotenv
+fastapi
+uvicorn

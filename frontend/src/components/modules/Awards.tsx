@@ -157,9 +157,9 @@ const Awards = () => {
               <div className="bg-blue-100 p-6 rounded-full mb-6">
                   <svg className="w-16 h-16 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
               </div>
-              <h3 className="text-xl font-bold text-gray-800 mb-2">Machine Learning Summary</h3>
-              <p className="text-gray-600 mb-6 max-w-sm">Models such as win_predictor.pkl or score_predictor.pkl processes aggregate CSV endpoints automatically.</p>
-              <button disabled className="bg-gray-300 text-gray-500 font-semibold px-6 py-3 rounded-lg shadow-inner cursor-not-allowed">Auto-Syncing enabled with APIs</button>
+              <h3 className="text-xl font-bold text-gray-800 mb-2">Cricket Predictions</h3>
+              <p className="text-gray-600 mb-6 max-w-sm">Projected score and win probability are worked out live from overs left and wickets in hand. No ML model needed.</p>
+              <button disabled className="bg-gray-300 text-gray-500 font-semibold px-6 py-3 rounded-lg shadow-inner cursor-not-allowed">Shown in the SportsHub mobile app</button>
           </div>
       </div>
       </>
